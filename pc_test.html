@@ -202,90 +202,38 @@
     }
   }
 
-  // XXX write function removeAllBut(sdp, payload) and delete these
-
-  // Also remove mode 0 if it's offered
-  // Note, we don't bother removing the fmtp lines, which makes a good test
-  // for some SDP parsing issues.
-  function removeAllButH264(sdp) {
-    updated_sdp = sdp.replace("a=rtpmap:120 VP8/90000\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtpmap:121 VP9/90000\r\n","");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 120/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 120([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 121/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 121([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 ccm fir\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 ccm fir\r\n","");
-    return updated_sdp;
+  // Require a codec on pc1 by removing all other codecs of its kind, except
+  // video resilience codecs (rtx, red, ulpfec), which go last.
+  // Optionally prefer some variants of the codec (e.g. by sdpFmtpLine).
+  function requireCodec(mimeType, isPreferred = () => true) {
+    const [kind] = mimeType.split("/");
+    const isResilience = c => /^video\/(rtx|red|ulpfec|flexfec-03)$/i.test(c.mimeType);
+    const codecs = RTCRtpReceiver.getCapabilities(kind).codecs.filter(c =>
+      c.mimeType.toLowerCase() == mimeType.toLowerCase() || isResilience(c));
+    if (codecs.every(isResilience)) {
+      throw new Error(`${mimeType} not supported`);
+    }
+    const order = c => isResilience(c) ? 2 : isPreferred(c) ? 0 : 1;
+    codecs.sort((a, b) => order(a) - order(b));
+    for (const transceiver of pc1.getTransceivers()) {
+      if (transceiver.receiver.track.kind == kind) {
+        transceiver.setCodecPreferences(codecs);
+      }
+    }
   }
 
-  function removeAllButVP9(sdp) {
-    updated_sdp = sdp.replace("a=rtpmap:120 VP8/90000\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtpmap:126 H264/90000\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtpmap:97 H264/90000\r\n","");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 120/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 120([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 126/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 126([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 97/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 97([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:120 ccm fir\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 ccm fir\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 ccm fir\r\n","");
-    return updated_sdp;
-  }
-
-  function removeAllButVP8(sdp) {
-    updated_sdp = sdp.replace("a=rtpmap:121 VP9/90000\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtpmap:126 H264/90000\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtpmap:97 H264/90000\r\n","");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 121/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 120([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 126/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 126([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*) 97/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF $2");
-    updated_sdp = updated_sdp.replace(/m=video ([0-9]+) UDP\/TLS\/RTP\/SAVPF 97([0-9 ]*)/g, "m=video $1 UDP\/TLS\/RTP\/SAVPF$2");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:121 ccm fir\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:126 ccm fir\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 goog-remb\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 nack\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 nack pli\r\n","");
-    updated_sdp = updated_sdp.replace("a=rtcp-fb:97 ccm fir\r\n","");
-    return updated_sdp;
-  }
-
-
-  // Remove anything that's not G.722 from the m=audio line
-  function removeNonG722(sdp) {
-    updated_sdp = sdp.replace(/m=audio ([0-9]+) RTP\/SAVPF ([0-9 ]*)/g, "m=audio $1 RTP\/SAVPF 9");
-    updated_sdp = updated_sdp.replace(/m=audio ([0-9]+) UDP\/TLS\/RTP\/SAVPF ([0-9 ]*)/g, "m=audio $1 UDP\/TLS\/RTP\/SAVPF 9");
-    return updated_sdp;
-  }
-
-  function preferMode0(sdp) {
-    updated_sdp = updated_sdp.replace("126 97", "97 126");
-    return updated_sdp;
+  function applyCodecPreferences() {
+    const isMode0 = ({sdpFmtpLine = ""}) => !sdpFmtpLine.includes("packetization-mode=1");
+    if (requirevp9.checked) {
+      requireCodec("video/VP9");
+    } else if (requirevp8.checked) {
+      requireCodec("video/VP8");
+    } else if (requireh264.checked) {
+      requireCodec("video/H264", prefermode0.checked ? isMode0 : undefined);
+    }
+    if (requireg722.checked) {
+      requireCodec("audio/G722");
+    }
   }
 
   function addTIAS(sdp, value) {
@@ -299,47 +247,6 @@
     log("Offer:  " + sdpPrettyPrint(offer.sdp));
     pc1_offer = offer;
 
-    if (requirevp9.checked) {
-      // to enforce the usage of vp9 we remove the VP8 & H264 codecs from the offer
-      offer.sdp = removeAllButVP9(offer.sdp);
-      pc1_offer = offer;
-
-      if (!offer.sdp.match(/a=rtpmap:[0-9]+ VP9/g)) {
-        log("No VP9 found in the offer!!!");
-        return Promise.reject();
-      }
-    } else if (requirevp8.checked) {
-      // to enforce the usage of vp8 we remove the VP9 & H264 codecs from the offer
-      offer.sdp = removeAllButVP8(offer.sdp);
-      pc1_offer = offer;
-
-      if (!offer.sdp.match(/a=rtpmap:[0-9]+ VP8/g)) {
-        log("No VP8 found in the offer!!!");
-        return Promise.reject();
-      }
-    } else if (requireh264.checked) {
-      // to enforce the usage of H264 we remove the VP8 & VP9 codecs from the offer
-      offer.sdp = removeAllButH264(offer.sdp);
-      if (prefermode0.checked) {
-        offer.sdp = preferMode0(offer.sdp);
-      }
-      pc1_offer = offer;
-
-      if (!offer.sdp.match(/a=rtpmap:[0-9]+ H264/g)) {
-        log("No H264 found in the offer!!!");
-        return Promise.reject();
-      }
-    }
-    if (requireg722.checked) {
-      // to enforce the usage of G.722 we remove other codecs from the offer
-      offer.sdp = removeNonG722(offer.sdp);
-      pc1_offer = offer;
-
-      if (!offer.sdp.match(/a=rtpmap:[0-9]+ G722/g)) {
-        log("No G722 found in the offer!!!");
-        return Promise.reject();
-      }
-    }
     if (tias.value != 0) {
       offer.sdp = addTIAS(offer.sdp, tias.value)
       pc1_offer = offer;
@@ -564,6 +471,7 @@
       }
     })
     .then(() => {
+      applyCodecPreferences();
       return pc1.createOffer(offer_constraints);
     })
     .then((offer) => {
